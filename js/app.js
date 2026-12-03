@@ -6,8 +6,17 @@
   var LETTER_CODES = ['BLANC', 'ECRU', 'B5200'];
 
   // الأرقام المقبولة: قائمة Art. 116 إن وُجدت، وإلا أرقام DMC الأساسية.
+  // اللون الإضافي إما لون واحد '#RRGGBB'، أو كائن { colors: [...], family: '...' } للخيوط المونّسة (عدة ألوان).
   var EXTRA = window.EXTRA_COLORS || {};
-  Object.keys(EXTRA).forEach(function (c) { window.DMC_COLORS[c] = EXTRA[c]; });
+  var MULTI = {}, FAMILY_OVERRIDE = {};
+  Object.keys(EXTRA).forEach(function (c) {
+    var v = EXTRA[c];
+    if (typeof v === 'string') v = { colors: [v] };
+    else if (Array.isArray(v)) v = { colors: v };
+    window.DMC_COLORS[c] = averageHex(v.colors);
+    if (v.colors.length > 1) MULTI[c] = v.colors;
+    if (v.family) FAMILY_OVERRIDE[c] = v.family;
+  });
   var hasArt116List = !!(window.ART116_CODES && window.ART116_CODES.length);
   var allowed = hasArt116List
     ? window.ART116_CODES.map(function (c) { return normalizeCode(c); })
@@ -40,6 +49,25 @@
   }
 
   function colorOf(code) { return window.DMC_COLORS[code] || '#cccccc'; }
+  function colorsOf(code) { return MULTI[code] || [colorOf(code)]; }
+
+  function averageHex(list) {
+    var t = [0, 0, 0];
+    list.forEach(function (h) {
+      var n = parseInt(h.slice(1), 16);
+      t[0] += n >> 16; t[1] += (n >> 8) & 255; t[2] += n & 255;
+    });
+    return '#' + t.map(function (v) { return ('0' + Math.round(v / list.length).toString(16)).slice(-2); }).join('').toUpperCase();
+  }
+
+  // خلطة الخيط المونّس: كل لون يظهر مرتين حول الدائرة مثل لفّات الطبة.
+  function mixGradient(colors) {
+    var n = colors.length * 2, step = 100 / n, parts = [];
+    for (var i = 0; i < n; i++) {
+      parts.push(colors[i % colors.length] + ' ' + (i * step).toFixed(2) + '% ' + ((i + 1) * step).toFixed(2) + '%');
+    }
+    return 'conic-gradient(from 30deg, ' + parts.join(', ') + ')';
+  }
 
   function levenshtein(a, b) {
     var prev = [], cur, i, j;
@@ -95,13 +123,18 @@
     return e;
   }
 
+  function swatchStyle(code) {
+    return 'background-color:' + colorOf(code) + (MULTI[code] ? ';--mix:' + mixGradient(MULTI[code]) : '');
+  }
+
   function swatch(code, extra) {
-    return el('span', { class: 'swatch thread' + (extra ? ' ' + extra : ''), style: 'background-color:' + colorOf(code) });
+    return el('span', { class: 'swatch thread' + (MULTI[code] ? ' multi' : '') + (extra ? ' ' + extra : ''), style: swatchStyle(code) });
   }
 
   function paintSwatch(node, code) {
-    node.className = code ? 'swatch thread' + (node.classList.contains('big') ? ' big' : '') : 'swatch empty';
-    node.style.backgroundColor = code ? colorOf(code) : '';
+    var big = node.classList.contains('big') ? ' big' : '';
+    node.className = code ? 'swatch thread' + (MULTI[code] ? ' multi' : '') + big : 'swatch empty' + big;
+    node.setAttribute('style', code ? swatchStyle(code) : '');
   }
 
   // ---------- التخزين ----------
@@ -452,7 +485,7 @@
       ctx.stroke();
 
       var cx = x + cardW / 2;
-      drawBall(ctx, cx, y + 72, 50, colorOf(it.code));
+      drawBall(ctx, cx, y + 72, 50, colorsOf(it.code));
 
       ctx.fillStyle = '#1f1a17';
       ctx.direction = 'ltr';
@@ -490,13 +523,26 @@
   }
 
   // رسم طبة خيط: دائرة باللون مع خطوط لفّ خفيفة وظل.
-  function drawBall(ctx, cx, cy, r, color) {
+  function drawBall(ctx, cx, cy, r, colors) {
+    var color = colors.length > 1 ? averageHex(colors) : colors[0];
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
     ctx.clip();
+    if (colors.length > 1) {
+      // خيط مونّس: شرائح بكل لون، مكررة مرتين حول الطبة.
+      var n = colors.length * 2, a0 = -Math.PI / 2 + Math.PI / 6;
+      for (var s = 0; s < n; s++) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r + 1, a0 + s * 2 * Math.PI / n, a0 + (s + 1) * 2 * Math.PI / n + 0.01);
+        ctx.closePath();
+        ctx.fillStyle = colors[s % colors.length];
+        ctx.fill();
+      }
+    }
     ctx.strokeStyle = isDark(color) ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)';
     ctx.lineWidth = 2;
     for (var k = -r; k <= r; k += 9) {
@@ -633,6 +679,7 @@
   }
 
   function familyOf(code) {
+    if (FAMILY_OVERRIDE[code]) return FAMILY_OVERRIDE[code];
     var c = hsl(colorOf(code));
     if (c.l > 0.9) return 'white';
     if (c.s < 0.1 || c.l < 0.08) return 'gray';

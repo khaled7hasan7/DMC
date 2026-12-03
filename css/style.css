@@ -201,6 +201,14 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
     radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 68%, rgba(0, 0, 0, .18) 100%),
     repeating-linear-gradient(-35deg, rgba(0, 0, 0, .035) 0 2px, rgba(0, 0, 0, 0) 2px 5px);
 }
+/* خيط مونّس (عدة ألوان): نفس اللمعة فوق خلطة الألوان */
+.thread.multi {
+  background-image:
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 30%),
+    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 68%, rgba(0, 0, 0, .18) 100%),
+    repeating-linear-gradient(-35deg, rgba(0, 0, 0, .035) 0 2px, rgba(0, 0, 0, 0) 2px 5px),
+    var(--mix);
+}
 
 /* ---------- إضافة لون ---------- */
 .code-input { position: relative; }
